@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8">
+<script src="../app/src/main/assets/js/data_religion.js"></script>
+<script src="../app/src/main/assets/js/data_trivia.js"></script>
+<script src="../app/src/main/assets/js/data_sports.js"></script>
+<script src="../app/src/main/assets/js/data_proverbs.js"></script>
+<script src="../app/src/main/assets/js/data_countries.js"></script>
+<script src="../app/src/main/assets/js/quizgen.js"></script>
+<script>window.onload=()=>{const G=QuizGen.GEO,name={};COUNTRIES.forEach(c=>name[c[0]]=c[1]);
+  document.getElementById('o').textContent=JSON.stringify({religion:RELIGION,trivia:TRIVIA,sports:SPORTS,proverbs:PROVERBS,countries:COUNTRIES,
+    geoFacts:G.facts,landmarks:G.landmarks,currency:G.currency,lang:G.lang,
+    landlocked:G.landlocked.filter(x=>name[x]).map(x=>[x,name[x]]),
+    borders:Object.entries(G.borders).map(([k,v])=>[name[k],v.filter(x=>name[x]).map(x=>name[x]).join('، ')]),
+    career:G.career.map(c=>[c[0],c[2].join(' ← '),c[1]])})}</script>
+<pre id="o"></pre>

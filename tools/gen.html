@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>level generator</title>
+<script src="../app/src/main/assets/js/words.js"></script>
+<script>
+/* Builds the level list offline. Output: <pre id="out"> holding JSON, plus a report. */
+const norm=w=>w.replace(/[أإآ]/g,'ا');
+const BAN=new Set(['حشيش','خمر','كفر','خالد','ماجد','تال','سمار','مرا','ديم','قاري']);
+const WL=[...new Set(window.WORDS.map(norm))].filter(w=>w.length>=3&&w.length<=7&&!/^ال/.test(w)&&!BAN.has(w)&&/^[ء-ي]+$/.test(w));
+const bag=w=>{const m={};for(const c of w)m[c]=(m[c]||0)+1;return m};
+const fits=(w,b)=>{const m=Object.assign({},b);for(const c of w){if(!m[c])return false;m[c]--}return true};
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const shuf=(r,a)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// crossword layout: horizontal words run right-to-left (x decreasing), vertical words top-down
+function layout(words,r){let best=null;
+  for(let attempt=0;attempt<60;attempt++){
+    const order=attempt===0?words.slice().sort((a,b)=>b.length-a.length):[words.slice().sort((a,b)=>b.length-a.length)[0]].concat(shuf(r,words.slice().sort((a,b)=>b.length-a.length).slice(1)));
+    const grid=new Map(),placed=[];const K=(x,y)=>x+','+y;
+    const cellsOf=(w,x,y,d)=>[...w].map((c,i)=>({c,x:d==='h'?x-i:x,y:d==='h'?y:y+i}));
+    const ok=(w,x,y,d)=>{const cs=cellsOf(w,x,y,d);let cross=0;
+      const before=d==='h'?K(x+1,y):K(x,y-1),after=d==='h'?K(cs[cs.length-1].x-1,y):K(x,cs[cs.length-1].y+1);if(grid.has(before)||grid.has(after))return -1;
+      for(const p of cs){const g=grid.get(K(p.x,p.y));if(g){if(g.c!==p.c||g.d.includes(d))return -1;cross++;continue}
+        const n1=d==='h'?K(p.x,p.y-1):K(p.x-1,p.y),n2=d==='h'?K(p.x,p.y+1):K(p.x+1,p.y);if(grid.has(n1)||grid.has(n2))return -1}
+      return cross};
+    const put=(w,x,y,d)=>{cellsOf(w,x,y,d).forEach(p=>{const k=K(p.x,p.y),g=grid.get(k);if(g)g.d.push(d);else grid.set(k,{c:p.c,d:[d]})});placed.push({w,x,y,d})};
+    put(order[0],order[0].length-1,0,'h');
+    for(const w of order.slice(1)){let cand=[];
+      for(const [k,g] of grid){const [gx,gy]=k.split(',').map(Number);for(let i=0;i<w.length;i++){if(w[i]!==g.c)continue;
+        for(const d of ['h','v']){if(g.d.includes(d))continue;const x=d==='h'?gx+i:gx,y=d==='h'?gy:gy-i;const c=ok(w,x,y,d);if(c>0)cand.push({x,y,d,c})}}}
+      if(!cand.length)continue;
+      cand=cand.map(o=>{const xs=[...[...grid.keys()].map(k=>+k.split(',')[0]),...cellsOf(w,o.x,o.y,o.d).map(p=>p.x)],ys=[...[...grid.keys()].map(k=>+k.split(',')[1]),...cellsOf(w,o.x,o.y,o.d).map(p=>p.y)];
+        const W=Math.max(...xs)-Math.min(...xs)+1,H=Math.max(...ys)-Math.min(...ys)+1;return Object.assign(o,{score:o.c*6-Math.max(W,H)*2-W*H*.15+r()*.5,W,H})}).filter(o=>o.W<=9&&o.H<=9);
+      if(!cand.length)continue;cand.sort((a,b)=>b.score-a.score);const o=cand[0];put(w,o.x,o.y,o.d)}
+    const xs=[...grid.keys()].map(k=>+k.split(',')[0]),ys=[...grid.keys()].map(k=>+k.split(',')[1]);
+    const W=Math.max(...xs)-Math.min(...xs)+1,H=Math.max(...ys)-Math.min(...ys)+1,mx=Math.min(...xs),my=Math.min(...ys);
+    const res={placed:placed.map(p=>({w:p.w,x:p.x-mx,y:p.y-my,d:p.d})),W,H,n:placed.length};
+    const val=res.n*100-W*H-Math.abs(W-H)*3;if(!best||val>best.val)best=Object.assign(res,{val})}
+  return best}
+
+// difficulty curve: [from level, base length, min words, max words]
+const PLAN=[[1,3,2,3],[11,4,3,4],[31,4,4,5],[51,5,4,5],[81,5,5,6],[111,6,5,7],[151,6,6,8],[181,7,6,8]];
+const spec=n=>{let p=PLAN[0];for(const q of PLAN)if(n>=q[0])p=q;return {L:p[1],min:p[2],max:p[3]}};
+function build(N){const r=rng(20261121),used=new Set(),levels=[],report=[];
+  const byLen={};WL.forEach(w=>{(byLen[w.length]=byLen[w.length]||[]).push(w)});
+  const subsOf=base=>{const b=bag(base);return WL.filter(w=>w.length<=base.length&&fits(w,b))};
+  for(let n=1;n<=N;n++){let {L,min,max}=spec(n);let made=null;
+    for(let tryL=L;tryL>=3&&!made;tryL--){const pool=shuf(r,byLen[tryL]||[]);
+      for(const base of pool){const key=[...base].sort().join('');if(used.has(key))continue;const subs=subsOf(base);if(subs.length<min)continue;
+        const pick=[base].concat(shuf(r,subs.filter(w=>w!==base)).sort((a,b)=>b.length-a.length)).slice(0,max);
+        const lay=layout(pick,r);if(!lay||lay.n<min)continue;
+        used.add(key);const inGrid=new Set(lay.placed.map(p=>p.w));
+        made={n,letters:shuf(r,[...base]).join(''),words:lay.placed,W:lay.W,H:lay.H,bonus:subs.filter(w=>!inGrid.has(w))};break}
+      if(!made){min=Math.max(2,min-1)}}
+    if(!made){report.push('L'+n+' FAILED');continue}
+    levels.push(made)}
+  return {levels,report}}
+// every usable base word becomes a candidate; then pick a smooth easy-to-hard curve of 200
+const MAXW={3:3,4:5,5:6,6:7,7:8},QUOTA=[[3,6],[4,80],[5,92],[6,17],[7,5]];
+function buildCurve(){const r=rng(20261121),seen=new Set(),cands={3:[],4:[],5:[],6:[],7:[]};
+  for(const base of shuf(r,WL)){const key=[...base].sort().join('');if(seen.has(key))continue;seen.add(key);const b=bag(base);
+    const subs=WL.filter(w=>w.length<=base.length&&fits(w,b));if(subs.length<3)continue;
+    const pick=[base].concat(shuf(r,subs.filter(w=>w!==base)).sort((a,c)=>c.length-a.length)).slice(0,MAXW[base.length]);
+    const lay=layout(pick,r);if(!lay||lay.n<3)continue;const inGrid=new Set(lay.placed.map(p=>p.w));
+    cands[base.length].push({letters:shuf(r,[...base]).join(''),words:lay.placed,W:lay.W,H:lay.H,bonus:subs.filter(w=>!inGrid.has(w)),n:lay.n})}
+  let levels=[];const avail={};
+  for(const [L,q] of QUOTA){const c=cands[L].sort((a,b)=>b.n-a.n);avail[L]=c.length;levels=levels.concat(c.slice(0,q).sort((a,b)=>a.n-b.n))}
+  levels.forEach((l,i)=>l.n=i+1);return {levels,report:['available per length '+JSON.stringify(avail)]}}
+window.onload=()=>{const t0=performance.now();const {levels,report}=buildCurve();
+  const hist={};levels.forEach(l=>{const k=l.letters.length+'L/'+l.words.length+'w';hist[k]=(hist[k]||0)+1});
+  document.getElementById('rep').textContent=`dict=${WL.length} levels=${levels.length} ms=${Math.round(performance.now()-t0)}\n`+JSON.stringify(hist)+'\n'+report.join('\n')+'\n'+
+    levels.filter((l,i)=>[0,1,5,10,20,40,60,90,120,150,180,200,220,230].includes(i)).map(l=>`#${l.n} [${l.letters}] ${l.words.map(w=>w.w).join('، ')} | +${l.bonus.join(' ')} | ${l.W}x${l.H}`).join('\n');
+  document.getElementById('out').textContent='window.LEVELS='+JSON.stringify(levels.map(l=>({l:l.letters,g:[l.W,l.H],w:l.words.map(p=>[p.w,p.x,p.y,p.d]),b:l.bonus})))+';'};
+</script>
+<pre id="rep"></pre>
+<pre id="out"></pre>

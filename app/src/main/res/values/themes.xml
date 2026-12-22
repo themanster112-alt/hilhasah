@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">حلّها صح!</string>
+    <style name="Theme.Hilha" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@color/ground</item>
+        <item name="android:navigationBarColor">@color/ground</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+    <color name="ground">#2B2350</color>
+    <color name="accent">#FF7A2F</color>
+    <color name="icon_bg">#FF7A2F</color>
+</resources>

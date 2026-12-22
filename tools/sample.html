@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8">
+<script src="../app/src/main/assets/js/words.js"></script><script src="freq.js"></script><script src="filter.js"></script>
+<script>window.onload=()=>{const norm=w=>w.replace(/[أإآ]/g,'ا');const cur=[...new Set(WORDS.map(norm))];
+ const r=filterFreq(cur,40000);const cs=new Set(cur);const extra=r.words.filter(w=>!cs.has(w));
+ const pick=(from,to,n)=>{const s=extra.filter(w=>{const k=r.rank.get(w);return k>=from&&k<to});const o=[];for(let i=0;i<n&&s.length;i++)o.push(s.splice(Math.floor(Math.random()*s.length),1)[0]);return o.join(' ')};
+ document.getElementById('o').textContent=`filtered=${r.words.length} extra=${extra.length}\nTOP0-3000: ${pick(0,3000,70)}\n3000-8000: ${pick(3000,8000,70)}\n8000-20000: ${pick(8000,20000,60)}\n20000-40000: ${pick(20000,40000,40)}`}</script><pre id="o"></pre>

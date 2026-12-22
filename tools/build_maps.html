@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8">
+<!-- Builds app/src/main/assets/js/maps.js for the «سين جيم» journey: one simplified country outline (Natural Earth 1:50m via
+     world-atlas 2.0.2, public domain) per chapter, with the ten cities placed at their real positions.
+     Run headless: msedge --headless --dump-dom tools/build_maps.html → the text of the output block (id o) is maps.js. -->
+<script src="maps_src/countries-50m.js"></script>
+<script src="maps_src/topojson-client.min.js"></script>
+<script src="cities_src.js"></script>
+<pre id="o"></pre>
+<script>
+const W=360,HMAX=440,PAD=22;
+const r1=v=>Math.round(v*10)/10;
+function dp(pts,tol){if(pts.length<4)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
+  while(st.length){const [a,b]=st.pop();let md=0,mi=-1;const [x1,y1]=pts[a],[x2,y2]=pts[b],dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1;
+    for(let i=a+1;i<b;i++){const d=Math.abs(dy*pts[i][0]-dx*pts[i][1]+x2*y1-y2*x1)/L;if(d>md){md=d;mi=i}}
+    if(md>tol&&mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  return pts.filter((_,i)=>keep[i])}
+const area=ring=>{let s=0;for(let i=0;i<ring.length;i++){const [x1,y1]=ring[i],[x2,y2]=ring[(i+1)%ring.length];s+=x1*y2-x2*y1}return Math.abs(s/2)};
+const inside=(p,ring)=>{let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [xi,yi]=ring[i],[xj,yj]=ring[j];if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi)c=!c}return c};
+/* The Golan Heights are Syrian: Natural Earth draws them inside «Israel» and leaves them out of Syria. They are cut from
+   Palestine along the 1923 Mandate line (east of the Hula and of Lake Tiberias, down to the Yarmouk) and given to Syria. */
+const inGolan=([x,y])=>x>35.645&&y>32.62&&y<33.36;
+const MANDATE=[[35.62,33.27],[35.63,33.10],[35.64,32.90],[35.65,32.80],[35.64,32.70],[35.58,32.64]];
+let GOLAN=null;
+function cutGolan(ring){let r=ring.slice(0,-1);const s=r.findIndex(p=>!inGolan(p));r=r.slice(s).concat(r.slice(0,s));
+  // the outline can touch the box more than once (a bend of the Jordan near the Yarmouk); the Golan is the longest run
+  const runs=[];for(let i=0;i<r.length;i++)if(inGolan(r[i])&&!inGolan(r[i-1]||r[r.length-1])){let j=i;while(j<r.length&&inGolan(r[j]))j++;runs.push([i,j])}
+  if(!runs.length)return ring;const [a,b]=runs.sort((x,y)=>(y[1]-y[0])-(x[1]-x[0]))[0];
+  log.push('golan runs '+runs.map(x=>x[1]-x[0]).join('/'));
+  const prev=r[a-1],d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]),line=d(prev,MANDATE[0])<d(prev,MANDATE[MANDATE.length-1])?MANDATE:MANDATE.slice().reverse();
+  const run=r.slice(a,b);GOLAN=run.concat(line.slice().reverse());GOLAN.push(GOLAN[0]);
+  const pal=r.slice(0,a).concat(line,r.slice(b));pal.push(pal[0]);return pal}
+const out=[],log=[];
+try{
+  const geoms=TOPO.objects.countries.geometries;
+  for(const C of CITIES_SRC){
+    const gs=geoms.filter(g=>C.ids.includes(g.id));if(gs.length!==C.ids.length)throw new Error('missing shape for '+C.n+' '+C.ids);
+    const g=gs.length>1?topojson.merge(TOPO,gs):topojson.feature(TOPO,gs[0]).geometry;
+    let polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    if(C.cut==='golan')polys=polys.map(p=>[cutGolan(p[0])]);
+    if(C.addGolan){if(!GOLAN)throw new Error('Golan must be cut (Palestine) before Syria is drawn');polys=polys.concat([[GOLAN]])}
+    // keep the main land and islands near the cities (drops far territories: French Guiana, the Canaries…), and no specks
+    const lats=C.c.map(c=>c[1]),lons=C.c.map(c=>c[2]),bb=[Math.min(...lons)-4,Math.min(...lats)-4,Math.max(...lons)+4,Math.max(...lats)+4];
+    const cityPts=C.c.map(c=>[c[2],c[1]]);
+    polys=polys.filter(p=>p[0].some(([x,y])=>x>=bb[0]&&x<=bb[2]&&y>=bb[1]&&y<=bb[3]));
+    const maxA=Math.max(...polys.map(p=>area(p[0])));
+    polys=polys.filter(p=>area(p[0])>maxA*.0015||cityPts.some(q=>inside(q,p[0])));
+    // projection: plate carrée with the width shrunk by cos(mid latitude)
+    const all=polys.flatMap(p=>p[0]).concat(cityPts);
+    const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));
+    const k=Math.cos((y0+y1)/2*Math.PI/180),bw=(x1-x0)*k,bh=y1-y0;
+    let S=(W-2*PAD)/bw;if(bh*S>HMAX-2*PAD)S=(HMAX-2*PAD)/bh;
+    const w=Math.round(bw*S+2*PAD),h=Math.round(bh*S+2*PAD),ox=(W-w)/2;
+    const P=([lon,lat])=>[(lon-x0)*k*S+PAD,(y1-lat)*S+PAD];
+    // a ring starts and ends on the same point, so it is simplified as two halves
+    const dpRing=pts=>{const m=Math.floor(pts.length/2);return dp(pts.slice(0,m+1),.7).concat(dp(pts.slice(m),.7).slice(1))};
+    let d='';for(const p of polys)for(const ring of p.slice(0,1)){const pts=dpRing(ring.map(P));if(pts.length<4)continue;d+='M'+pts.map(q=>r1(q[0])+' '+r1(q[1])).join('L')+'Z'}
+    // cities that sit too close for the round buttons are nudged apart a little (never off the card)
+    const q=C.c.map(c=>P([c[2],c[1]])),MIN=36;
+    for(let it=0;it<200;it++){let moved=false;
+      for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const dx=q[j][0]-q[i][0],dy=q[j][1]-q[i][1],dd=Math.hypot(dx,dy)||.01;
+        if(dd<MIN){const push=(MIN-dd)/2*1.05,ux=dx/dd,uy=dy/dd;q[i][0]-=ux*push;q[i][1]-=uy*push;q[j][0]+=ux*push;q[j][1]+=uy*push;moved=true}}
+      q.forEach(p=>{p[0]=Math.max(16,Math.min(w-16,p[0]));p[1]=Math.max(16,Math.min(h-16,p[1]))});if(!moved)break}
+    out.push({n:C.n,iso:C.iso,i:C.info||'',w,h,d,c:C.c.map((c,i)=>[c[0],r1(q[i][0]),r1(q[i][1]),c[3]])});
+    log.push(C.n+' '+w+'x'+h+' polys '+polys.length+' path '+d.length)}
+  document.getElementById('o').textContent='/* generated by tools/build_maps.html — do not edit by hand (edit tools/cities_src.js) */\nwindow.MAPS='+JSON.stringify(out)+';\n/* '+log.join(' | ')+' */';
+}catch(e){document.getElementById('o').textContent='ERR '+e.stack}
+</script>

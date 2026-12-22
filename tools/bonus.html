@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8">
+<script src="../app/src/main/assets/js/words.js"></script><script src="freq.js"></script><script src="filter.js"></script>
+<script>window.onload=()=>{const norm=w=>w.replace(/[أإآ]/g,'ا');const cur=[...new Set(WORDS.map(norm))].filter(w=>w.length>=3);
+ const r=filterFreq(cur,40000);const all=[...new Set(cur.concat(r.words))].filter(w=>w.length>=3&&w.length<=7);
+ document.getElementById('o').textContent='window.BONUS="'+all.join(' ')+'";'}</script><pre id="o"></pre>

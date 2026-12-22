@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8">
+<!-- Exports the questions exactly as the game stages them (100 stages x 10 per section) for the review workbook. -->
+<script src="../app/src/main/assets/js/data_countries.js"></script>
+<script src="../app/src/main/assets/js/data_proverbs.js"></script>
+<script src="../app/src/main/assets/js/data_religion.js"></script>
+<script src="../app/src/main/assets/js/data_trivia.js"></script>
+<script src="../app/src/main/assets/js/data_sports.js"></script>
+<script src="../app/src/main/assets/js/data_explain.js"></script>
+<script src="../app/src/main/assets/js/data_bank.js"></script>
+<script src="../app/src/main/assets/js/data_bank4.js"></script>
+<script src="../app/src/main/assets/js/quizgen.js"></script>
+<pre id="o"></pre>
+<script>
+// flag emoji → «علم <country>» so the sheet reads well in Excel on Windows (where emoji flags show as letters)
+const name={};COUNTRIES.forEach(c=>name[QuizGen.flagOf(c[0])]=c[1]);name['🇸🇾']='سوريا';
+const fl=s=>String(s).replace(/(\uD83C[\uDDE6-\uDDFF]){2}/g,m=>`علم ${name[m]||m}`);
+const plain=s=>fl(String(s||'').replace(/<br>/g,' ').replace(/<[^>]+>/g,'')).trim();
+const out={};
+for(const [id,label] of [['geo','جغرافيا'],['proverbs','أمثال شعبية'],['religion','أسئلة دينية'],['trivia','فكّر بسرعة'],['sports','رياضة']]){
+  out[label]=QuizGen.build(id).flatMap((st,i)=>st.map(q=>[i+1,plain(q.t)+(q.big?' '+plain(q.big):'')+(q.flag?` [${fl(q.flag)}]`:'')+(q.pic?` [${q.pic}]`:''),
+    ...q.o.map(plain),plain(q.ex)]))}
+document.getElementById('o').textContent=JSON.stringify(out);
+</script>
